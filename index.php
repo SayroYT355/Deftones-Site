@@ -7,7 +7,6 @@
     <title>Deftones: música, historia y discografía | Fan Site</title>
     <meta name="description" content="Explorá la historia, los álbumes y los integrantes de Deftones en este sitio de fans en español.">
     <meta name="robots" content="noindex,follow">
-    <script>window.location.replace('html/index.php');</script>
 </head>
 <body>
     <p>Abriendo el sitio de Deftones… <a href="html/index.php">Continuar</a></p>

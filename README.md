@@ -31,12 +31,14 @@ La versión documentada contiene **14 páginas**, una hoja de estilos común, re
 | `index.php` | Acceso sencillo que redirige a la portada dentro de `html/`. |
 | `html/` | Las 14 páginas del sitio y su navegación interna. |
 | `includes/` | Plantillas PHP compartidas para el encabezado, el menú y el pie de página. |
+| `includes/security.php` | Configura la sesión, el token CSRF y las cabeceras de seguridad. |
 | `config/env.php` | Lee y valida las variables de configuración locales del archivo `.env`. |
 | `.env.example` | Plantilla versionada para crear el archivo `.env` local. |
 | `css/style.css` | Estilos compartidos, diseño adaptable, tipografías, animaciones y componentes. |
 | `js/site.js` | Navegación y comportamientos comunes del sitio. |
 | `js/blog.js` | Formularios de cuenta, comentarios y publicaciones comunitarias. |
 | `server.php` | Router PHP, servidor local, sesiones y API del blog. |
+| `.htaccess` / `data/.htaccess` | Añaden cabeceras defensivas en Apache y bloquean el acceso web a los datos JSON. |
 | `images/` | Fotografías, portadas, iconos y fondo de Inicio. |
 | `videos/` | Archivos MP4 usados por la sección Videoclips. |
 | `audio/` | Archivo MP3 de Swerve City para el audio de fondo. |
@@ -91,7 +93,7 @@ El artículo sobre White Pony se amplió con secciones sobre producción, dinám
 
 El registro requiere nombre de usuario único y contraseña. La comparación de nombres normaliza espacios exteriores y mayúsculas, por lo que no se pueden registrar variantes duplicadas solo por cambiar el uso de mayúsculas. Las contraseñas se almacenan con hash y salt usando `scrypt`; la sesión se identifica con una cookie `HttpOnly` y `SameSite=Lax`.
 
-Las personas pueden leer comentarios y publicaciones sin iniciar sesión. Para publicar un comentario o una entrada hace falta una cuenta activa. El autor se muestra como `@usuario` y cada publicación incluye fecha, título y texto.
+Las personas pueden leer comentarios y publicaciones sin iniciar sesión. Para publicar un comentario o una entrada hace falta una cuenta activa. El autor se muestra como `@usuario` y cada publicación incluye fecha, título y texto. El contenido ingresado se presenta en el navegador como texto mediante `textContent`, no como HTML ejecutable.
 
 Las cuentas se guardan solo en `data/local-store.json` y no viajan con Git. Los comentarios y publicaciones están en `data/comments.json` y `data/posts.json`; al subir esos archivos al repositorio y descargar los cambios en otra computadora, el contenido público queda disponible allí también. Este mecanismo es una solución local provisoria, todavía sin SQL.
 
@@ -156,6 +158,16 @@ Las clases específicas (`.album-name.diamond`, `.video-card--around`, `.member-
 | `GET` / `POST` | `/api/posts` | Lee publicaciones públicamente o crea una entrada con sesión iniciada. |
 
 Las entradas de texto se validan por longitud. La interfaz inserta autores y contenidos mediante nodos de texto. Los archivos JSON hacen que esta primera versión sea fácil de revisar y reemplazar posteriormente por almacenamiento SQL. Los archivos de `data/` no se entregan como contenido estático: se consultan mediante la API, y las solicitudes con rango de bytes permiten adelantar los MP4.
+
+### Seguridad aplicada
+
+- Los endpoints que modifican datos requieren un token CSRF validado en el servidor; se entrega con la página del Blog y se envía en cada solicitud POST.
+- El servidor limita el tamaño de las solicitudes, acepta únicamente JSON, formularios URL-encoded o multipart y rechaza campos que no sean texto. También valida UTF-8, campos requeridos, longitudes y el formato permitido del nombre de usuario.
+- Las sesiones usan modo estricto, regeneran su identificador al autenticar y configuran cookies `HttpOnly` y `SameSite=Lax`; el atributo `Secure` se activa cuando la conexión usa HTTPS.
+- Se comprueban los bloqueos y las escrituras de los archivos JSON. En caso de fallo, el API devuelve un error y lo registra en el log, en vez de informar un éxito ficticio.
+- El sitio configura una política CSP y cabeceras contra MIME sniffing, framing no autorizado y filtración innecesaria del referer. Apache también bloquea el acceso directo a `.env` y a los archivos de `data/`.
+- No se conecta a una base SQL: las consultas SQL y la inyección SQL no aplican a esta implementación basada en archivos JSON. Esto no sustituye la validación de entradas ni la protección contra XSS.
+- Vercel publica una versión estática: sus cabeceras defensivas protegen los archivos servidos, pero no ejecuta el API PHP ni habilita registro, comentarios o publicaciones dinámicas. Esas funciones requieren un servidor PHP y almacenamiento configurado.
 
 ## Ejecución
 

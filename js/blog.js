@@ -14,16 +14,44 @@
     if (!registerForm || !loginForm || !commentForm || !commentList || !communityBlogForm || !communityBlogList || !myBlogList) return;
 
     let currentUser = null;
+    let csrfToken = document.querySelector('input[name="csrf_token"]')?.value || null;
 
     async function api(url, options) {
+        const method = (options && options.method || 'GET').toUpperCase();
+        const headers = { ...(options && options.headers) };
+        if (options && options.body !== undefined) headers['Content-Type'] = 'application/json';
+        if (method !== 'GET') {
+            if (!csrfToken) throw new Error('No se pudo validar la sesión. Actualizá la página e intentá nuevamente.');
+            headers['X-CSRF-Token'] = csrfToken;
+        }
         const response = await fetch(url, {
             credentials: 'same-origin',
             ...options,
-            headers: { 'Content-Type': 'application/json', ...(options && options.headers) }
+            headers
         });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || 'Ocurrió un error.');
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.toLowerCase().includes('application/json')) {
+            throw new Error('El servidor devolvió una respuesta con formato inesperado.');
+        }
+        let data;
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error('El servidor devolvió una respuesta JSON inválida.');
+        }
+        if (data === null || typeof data !== 'object') {
+            throw new Error('El servidor devolvió una respuesta con formato inválido.');
+        }
+        if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Ocurrió un error.');
         return data;
+    }
+
+    function setCsrfToken(token) {
+        if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) {
+            throw new Error('No se pudo validar la sesión. Actualizá la página e intentá nuevamente.');
+        }
+        csrfToken = token;
+        document.querySelectorAll('input[name="csrf_token"]').forEach(input => { input.value = token; });
     }
 
     function setFeedback(message, isError) {
@@ -76,6 +104,7 @@
 
     async function loadComments() {
         const data = await api('/api/comments');
+        if (!Array.isArray(data.comments)) throw new Error('El servidor devolvió comentarios con formato inválido.');
         renderComments(data.comments);
     }
 
@@ -121,12 +150,14 @@
 
     async function loadPosts() {
         const data = await api('/api/posts');
+        if (!Array.isArray(data.posts)) throw new Error('El servidor devolvió publicaciones con formato inválido.');
         renderPosts(communityBlogList, data.posts, 'Todavía no hay publicaciones de la comunidad.');
         renderPosts(myBlogList, currentUser ? data.posts.filter(post => post.userId === currentUser.id) : [], 'Todavía no publicaste en tu blog.');
     }
 
     async function loadMyPosts() {
         const data = await api('/api/posts');
+        if (!Array.isArray(data.posts)) throw new Error('El servidor devolvió publicaciones con formato inválido.');
         renderPosts(myBlogList, data.posts.filter(post => post.userId === currentUser.id), 'Todavía no publicaste en tu blog.');
     }
 
@@ -140,6 +171,7 @@
             const data = await api(endpoint, {
                 method: 'POST', body: JSON.stringify(body)
             });
+            setCsrfToken(data.csrfToken);
             updateAccount(data.user);
             form.reset();
             setFeedback(successMessage, false);
@@ -204,7 +236,10 @@
     });
 
     api('/api/session')
-        .then(session => updateAccount(session.user))
+        .then(session => {
+            setCsrfToken(session.csrfToken);
+            updateAccount(session.user);
+        })
         .catch(error => setFeedback(error.message + ' Asegurate de abrir el sitio desde el servidor local.', true));
     loadComments().catch(error => showListError(commentList, error));
     loadPosts().catch(error => showListError(communityBlogList, error));

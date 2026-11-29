@@ -3,6 +3,9 @@ $titulo_pagina = 'Blog de Deftones: artículos y comunidad';
 $descripcion_pagina = 'Leé artículos sobre Deftones, comentá el análisis de sus discos y publicá entradas en el blog de la comunidad.';
 $pagina_actual = 'blog';
 $scripts_adicionales = ["../js/blog.js"];
+require_once __DIR__ . '/../includes/security.php';
+startDeftonesSession();
+$csrfToken = htmlspecialchars(currentCsrfToken(), ENT_QUOTES, 'UTF-8');
 require_once __DIR__ . "/../includes/header.php";
 ?>
 
@@ -14,6 +17,7 @@ require_once __DIR__ . "/../includes/header.php";
             <p>Escribí tus propias entradas con tu cuenta. Tus publicaciones quedan identificadas con tu usuario y también aparecen en el espacio de la comunidad.</p>
             <p id="community-blog-login" class="comments-intro">Para empezar, <a href="#register-form">creá una cuenta</a> o <a href="#login-form">iniciá sesión</a>. Después vas a poder escribir y ver tus entradas acá.</p>
             <form id="community-blog-form" class="blog-form community-blog-form" aria-labelledby="personal-blog-title" hidden>
+                <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
                 <label for="community-blog-title">Título de tu entrada
                     <input id="community-blog-title" name="title" type="text" minlength="4" maxlength="120" required placeholder="Un título para tu idea">
                 </label>
@@ -47,6 +51,7 @@ require_once __DIR__ . "/../includes/header.php";
                 <div class="blog-auth-forms">
                     <form id="register-form" class="blog-form" action="/api/register" method="post" autocomplete="on" aria-labelledby="register-form-title">
                         <h5 id="register-form-title">Crear cuenta</h5>
+                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
                         <label for="register-username">Nombre de usuario
                             <input id="register-username" name="username" type="text" minlength="3" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" required>
                         </label>
@@ -57,6 +62,7 @@ require_once __DIR__ . "/../includes/header.php";
                     </form>
                     <form id="login-form" class="blog-form" action="/api/login" method="post" autocomplete="on" aria-labelledby="login-form-title">
                         <h5 id="login-form-title">Iniciar sesión</h5>
+                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
                         <label for="login-username">Nombre de usuario
                             <input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
                         </label>
@@ -72,6 +78,7 @@ require_once __DIR__ . "/../includes/header.php";
                 </div>
                 <p id="blog-feedback" class="blog-feedback" role="status" aria-live="polite"></p>
                 <form id="comment-form" class="blog-form comment-form" aria-labelledby="comments-title" hidden>
+                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
                     <label for="comment-text">Dejá tu comentario</label>
                     <textarea id="comment-text" name="text" rows="4" minlength="2" maxlength="1000" required placeholder="¿Qué te parece el álbum?"></textarea>
                     <button class="btn" type="submit">Publicar comentario</button>
