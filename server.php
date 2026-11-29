@@ -181,6 +181,7 @@ if (PHP_SAPI === 'cli-server') {
         '/html/tienda.php',
         '/html/tours.php',
         '/html/videoclips.php',
+        '/clase5/index.php',
     ];
     if (in_array($decoded, $phpPages, true)) return false;
     if(str_contains($decoded,"\0")||preg_match('#(^|/)(\.git|data)(/|$)#i',$decoded)||preg_match('/\.php(?:$|\/)/i',$decoded)) { http_response_code(404); exit('Not found'); }

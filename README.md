@@ -189,6 +189,24 @@ En esta edición se reforzó el inicio de sesión y se hizo más visible el espa
 - El iniciador comprueba si el puerto `4173` ya está ocupado y avisa que se cierre el servidor anterior antes de volver a abrir el sitio.
 
 Este apartado registra las correcciones funcionales de la edición actual y no requiere capturas adicionales.
+
+## Clase 5 — Formularios GET y POST, validación y XSS
+
+En [`clase5/`](clase5/) agregué una demostración dinámica con PHP para procesar dos tipos de formulario:
+
+- **GET:** búsqueda de álbumes por nombre, año o descripción; la consulta queda en la URL.
+- **POST:** envío de opiniones con validación en el servidor para nombre, correo y texto. El correo se valida, pero no se guarda. Las opiniones se conservan localmente en JSON.
+
+Se muestran errores claros y, si hay una validación fallida, los valores ingresados permanecen en el formulario. La salida dinámica se codifica con `htmlspecialchars()` antes de insertarse en HTML; el correo se valida con `filter_var()`. El formulario POST usa token de sesión, y los datos de opiniones no se suben a Git.
+
+Para probar la entrega, iniciá el servidor desde la raíz con `php -S 127.0.0.1:4173 -t . server.php` y abrí `http://127.0.0.1:4173/clase5/index.php`. La versión dinámica requiere un servidor PHP; Vercel publica la versión HTML estática y no procesa estos formularios.
+
+La descripción, pasos de prueba y capturas están en [`clase5/README.md`](clase5/README.md). Evidencias:
+
+- [Búsqueda GET y resultados](clase5/capturas/get-busqueda.png)
+- [Validación POST y campos conservados](clase5/capturas/post-validacion.png)
+- [Confirmación POST y opinión guardada](clase5/capturas/post-exito.png)
+
 ## Comparativas visuales
 
 Las capturas están hechas en el mismo navegador y tamaño de ventana, y se recortaron para mostrar solo el área del sitio. La referencia **Antes** es la primera versión completa registrada en Git (`d5ef1d4`, 13 de noviembre de 2026); **Después** es la edición actual documentada. El historial no conserva capturas anteriores a ese commit: gran parte del diseño visual ya estaba incorporada en la primera versión registrada, por eso varias comparaciones se ven parecidas. No se presentan imágenes inventadas de una versión antigua.
