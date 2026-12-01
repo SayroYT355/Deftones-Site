@@ -828,6 +828,42 @@ img {
     font-size: .88rem;
 }
 
+.tp8-auth {
+    width: min(760px, calc(100% - 2rem));
+    margin: 2rem auto;
+    flex: 1;
+}
+
+.tp8-auth-card > h2 {
+    margin: .35rem 0 1rem;
+}
+
+.tp8-auth-form {
+    margin-top: 1.25rem;
+}
+
+.tp8-auth-form input:focus {
+    outline: 2px solid var(--electric);
+    outline-offset: 2px;
+}
+
+.tp8-auth-links {
+    margin-top: 1rem;
+}
+
+.tp8-auth-links a {
+    color: var(--electric);
+    text-underline-offset: 3px;
+}
+
+.tp8-logout-form {
+    margin-top: 1rem;
+}
+
+.tp8-entry-links {
+    margin-bottom: 1rem;
+}
+
 @media (max-width: 720px) {
     .tp7-admin {
         width: min(100% - 1rem, 1180px);
@@ -837,6 +873,11 @@ img {
     .tp7-admin-heading {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .tp8-auth {
+        width: min(100% - 1rem, 760px);
+        margin: 1rem auto;
     }
 
     .tp7-table th,

@@ -262,6 +262,11 @@ if (PHP_SAPI === 'cli-server') {
     if ($decoded === '/') return false;
     $phpPages = [
         '/index.php',
+        '/auth/admin_panel.php',
+        '/auth/dashboard.php',
+        '/auth/login.php',
+        '/auth/logout.php',
+        '/auth/registro.php',
         '/admin/crear.php',
         '/admin/editar.php',
         '/admin/eliminar.php',

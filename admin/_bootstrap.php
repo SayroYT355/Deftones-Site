@@ -11,6 +11,8 @@ if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
 sendSiteSecurityHeaders();
 startDeftonesSession();
 $pdo = require __DIR__ . '/../config/conexion.php';
+require_once __DIR__ . '/../auth/auth_guard.php';
+tp8RequireAuth($pdo, 'admin');
 
 function tp7Escape(mixed $value): string
 {

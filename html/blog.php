@@ -12,6 +12,13 @@ require_once __DIR__ . "/../includes/header.php";
     <main>
         <h2>Blog de Deftones: entradas recientes</h2>
 
+        <section class="article-container tp8-entry-links" aria-labelledby="tp8-entry-title">
+            <h3 id="tp8-entry-title">Acceso y cuentas del TP8</h3>
+            <p>Este módulo usa la base normalizada del TP6 y es independiente de las cuentas de la comunidad que aparecen más abajo.</p>
+            <a class="btn" href="../auth/registro.php">Crear cuenta TP8</a>
+            <a class="btn btn-secondary" href="../auth/login.php">Iniciar sesión TP8</a>
+        </section>
+
         <section class="article-container personal-blog" aria-labelledby="personal-blog-title">
             <h3 id="personal-blog-title">Tu blog personal</h3>
             <p>Escribí tus propias entradas con tu cuenta. Tus publicaciones quedan identificadas con tu usuario y también aparecen en el espacio de la comunidad.</p>

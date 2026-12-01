@@ -36,6 +36,7 @@ La versión documentada contiene **14 páginas**, una hoja de estilos común, re
 | `config/database.php` | Abre la conexión MySQL/MariaDB con `mysqli` y `utf8mb4`. |
 | `config/conexion.php` | Abre la conexión PDO al esquema normalizado del TP6. |
 | `admin/` | CRUD local de publicaciones TP7, conectado a `deftones_blog_tp6`. |
+| `auth/` | Registro, inicio/cierre de sesión, panel de usuario y guardián de roles TP8. |
 | `.env.example` | Plantilla versionada para crear el archivo `.env` local. |
 | `css/style.css` | Estilos compartidos, diseño adaptable, tipografías, animaciones y componentes. |
 | `js/site.js` | Navegación y comportamientos comunes del sitio. |
@@ -270,8 +271,36 @@ Para habilitarlo:
    ```
 
    Si ese usuario está definido con otro host o nombre, adaptá el destinatario del `GRANT`.
+
 4. Verificá que XAMPP tenga habilitadas las extensiones `mysqli` y `pdo_mysql`; después iniciá el proyecto con `Iniciar la página.bat`.
 5. Abrí `http://127.0.0.1:4173/admin/index.php`. Desde ahí podés crear, editar y eliminar publicaciones; el listado refleja los cambios guardados en MySQL.
+
+## TP8 — Registro, sesión y roles
+
+El módulo [`auth/`](auth/) usa `users`, `roles` y `user_roles` del esquema normalizado `deftones_blog_tp6`. Permite registrarse con nombre, usuario, correo y contraseña; el correo y el nombre de usuario se validan y las contraseñas se guardan con `password_hash(..., PASSWORD_BCRYPT)` y se verifican con `password_verify()`. El rol nunca se recibe desde el formulario: las cuentas nuevas se asignan al rol normal (`usuario`, o `miembro` en la base TP6 existente). El inicio guarda `usuario_id`, `usuario_nombre` y `rol` en la sesión.
+
+Las cookies de sesión usan modo estricto, `HttpOnly`, `SameSite=Lax` y el atributo `Secure` cuando la aplicación se sirve por HTTPS. El acceso a `auth/dashboard.php` requiere una sesión válida; `auth/admin_panel.php` y el CRUD de `admin/` exigen rol administrador. El cierre de sesión se procesa mediante POST con CSRF, elimina la cookie y destruye la sesión. Las cuentas antiguas del Blog y sus formularios comunitarios siguen usando su API anterior; este módulo TP8 se integra como acceso separado desde el Blog.
+
+Para probarlo:
+
+1. Abrí `http://127.0.0.1:4173/html/blog.php` y usá los enlaces **Crear cuenta TP8** e **Iniciar sesión TP8**, o entrá directamente a `auth/registro.php`.
+2. Registrá una cuenta. Por defecto obtiene acceso de usuario y puede entrar a `auth/dashboard.php`.
+3. Para probar el rol administrador, primero registrá tu cuenta y luego ejecutá en phpMyAdmin como administrador, reemplazando el correo por el tuyo:
+
+   ```sql
+   INSERT INTO user_roles (user_id, role_id)
+   SELECT u.id, r.id
+   FROM users AS u
+   INNER JOIN roles AS r ON r.name = 'admin'
+   WHERE u.email = 'tu-correo@example.com'
+     AND NOT EXISTS (
+         SELECT 1
+         FROM user_roles AS ur
+         WHERE ur.user_id = u.id AND ur.role_id = r.id
+     );
+   ```
+
+4. Cerrá sesión e iniciá de nuevo para comprobar `auth/admin_panel.php` y el CRUD protegido. El registro público nunca permite asignarse el rol admin.
 
 ## Comparativas visuales
 
