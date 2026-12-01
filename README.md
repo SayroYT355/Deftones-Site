@@ -249,6 +249,10 @@ La descripción, pasos de prueba y capturas están en [`clase5/README.md`](clase
 - [Validación POST y campos conservados](clase5/capturas/post-validacion.png)
 - [Confirmación POST y opinión guardada](clase5/capturas/post-exito.png)
 
+## TP 6 — Normalización y esquema MySQL
+
+La carpeta [`tp6/`](tp6/) contiene la explicación de normalización del Blog, el esquema DDL y consultas CRUD de demostración. El esquema crea una base separada llamada `deftones_blog_tp6` para no alterar la base local `deftones_blog` usada por la aplicación.
+
 ## Comparativas visuales
 
 Las capturas están hechas en el mismo navegador y tamaño de ventana, y se recortaron para mostrar solo el área del sitio. La referencia **Antes** es la primera versión completa registrada en Git (`d5ef1d4`, 13 de noviembre de 2026); **Después** es la edición actual documentada. El historial no conserva capturas anteriores a ese commit: gran parte del diseño visual ya estaba incorporada en la primera versión registrada, por eso varias comparaciones se ven parecidas. No se presentan imágenes inventadas de una versión antigua.
