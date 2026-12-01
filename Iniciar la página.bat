@@ -8,7 +8,8 @@ if not exist "server.php" goto missing_server
 set "PHP_EXE=%~dp0..\..\php\php.exe"
 if not exist "%PHP_EXE%" goto missing_php
 
-"%PHP_EXE%" -r "if (PHP_VERSION_ID < 80100) exit(2); if (!extension_loaded('mysqli')) exit(3);"
+"%PHP_EXE%" -r "if (PHP_VERSION_ID < 80100) exit(2); if (!extension_loaded('mysqli')) exit(3); if (!extension_loaded('pdo_mysql')) exit(4);"
+if errorlevel 4 goto pdo_mysql_missing
 if errorlevel 3 goto mysqli_missing
 if errorlevel 2 goto php_version
 if errorlevel 1 goto php_runtime
@@ -47,6 +48,11 @@ goto finish_error
 :mysqli_missing
 echo ERROR: La extension mysqli no esta habilitada en el PHP de XAMPP.
 echo Activa extension=mysqli en C:\xampp\php\php.ini y reinicia el iniciador.
+goto finish_error
+
+:pdo_mysql_missing
+echo ERROR: La extension pdo_mysql no esta habilitada en el PHP de XAMPP.
+echo Activa extension=pdo_mysql en C:\xampp\php\php.ini y reinicia el iniciador.
 goto finish_error
 
 :php_runtime

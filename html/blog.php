@@ -15,6 +15,7 @@ require_once __DIR__ . "/../includes/header.php";
         <section class="article-container personal-blog" aria-labelledby="personal-blog-title">
             <h3 id="personal-blog-title">Tu blog personal</h3>
             <p>Escribí tus propias entradas con tu cuenta. Tus publicaciones quedan identificadas con tu usuario y también aparecen en el espacio de la comunidad.</p>
+            <p><a class="btn" href="../admin/index.php">Panel CRUD local del TP7</a></p>
             <p id="community-blog-login" class="comments-intro">Para empezar, <a href="#register-form">creá una cuenta</a> o <a href="#login-form">iniciá sesión</a>. Después vas a poder escribir y ver tus entradas acá.</p>
             <form id="community-blog-form" class="blog-form community-blog-form" aria-labelledby="personal-blog-title" hidden>
                 <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">

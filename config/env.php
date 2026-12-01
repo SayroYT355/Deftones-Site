@@ -7,7 +7,7 @@ if (!is_file($envPath)) {
 }
 
 $requiredKeys = ['APP_NAME', 'APP_EMAIL', 'APP_ENV'];
-$allowedKeys = [...$requiredKeys, 'DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
+$allowedKeys = [...$requiredKeys, 'DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'TP6_DB_NAME'];
 $settings = [];
 $lines = file($envPath, FILE_IGNORE_NEW_LINES);
 if ($lines === false) {
@@ -63,6 +63,9 @@ if ($configuredDatabaseKeys && count($configuredDatabaseKeys) !== count($databas
 }
 if (isset($settings['DB_NAME']) && !preg_match('/^[a-zA-Z0-9_]+$/', $settings['DB_NAME'])) {
     throw new RuntimeException('DB_NAME solo puede contener letras, números y guion bajo.');
+}
+if (isset($settings['TP6_DB_NAME']) && !preg_match('/^[a-zA-Z0-9_]+$/', $settings['TP6_DB_NAME'])) {
+    throw new RuntimeException('TP6_DB_NAME solo puede contener letras, números y guion bajo.');
 }
 
 return $settings;

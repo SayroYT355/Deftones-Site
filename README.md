@@ -34,12 +34,14 @@ La versión documentada contiene **14 páginas**, una hoja de estilos común, re
 | `includes/security.php` | Configura la sesión, el token CSRF y las cabeceras de seguridad. |
 | `config/env.php` | Lee y valida la configuración local del archivo `.env`. |
 | `config/database.php` | Abre la conexión MySQL/MariaDB con `mysqli` y `utf8mb4`. |
+| `config/conexion.php` | Abre la conexión PDO al esquema normalizado del TP6. |
+| `admin/` | CRUD local de publicaciones TP7, conectado a `deftones_blog_tp6`. |
 | `.env.example` | Plantilla versionada para crear el archivo `.env` local. |
 | `css/style.css` | Estilos compartidos, diseño adaptable, tipografías, animaciones y componentes. |
 | `js/site.js` | Navegación y comportamientos comunes del sitio. |
 | `js/blog.js` | Formularios de cuenta, comentarios y publicaciones comunitarias. |
 | `server.php` | Router PHP, servidor local, sesiones y API del blog. |
-| `Iniciar la página.bat` | Inicia el sitio usando PHP 8.1 o posterior de XAMPP con `mysqli`. |
+| `Iniciar la página.bat` | Inicia el sitio usando PHP 8.1 o posterior de XAMPP con `mysqli` y `pdo_mysql`. |
 | `tools/check-database.php` | Comprueba por CLI la conexión y las tablas requeridas. |
 | `tools/import-json-to-mysql.php` | Importa una sola vez los usuarios, comentarios y publicaciones JSON a tablas vacías. |
 | `.htaccess` / `data/.htaccess` | Añaden cabeceras defensivas en Apache y bloquean el acceso web a los datos JSON. |
@@ -176,7 +178,7 @@ Las entradas de texto se validan por longitud. La interfaz inserta autores y con
 
 ## Ejecución
 
-1. Instalá XAMPP con PHP 8.1 o posterior y la extensión `mysqli` habilitada. Sodium solo hace falta para verificar cuentas heredadas que todavía tengan hashes scrypt de la versión Node anterior.
+1. Instalá XAMPP con PHP 8.1 o posterior y las extensiones `mysqli` y `pdo_mysql` habilitadas. Sodium solo hace falta para verificar cuentas heredadas que todavía tengan hashes scrypt de la versión Node anterior.
 2. Abrí **Iniciar la página.bat** desde la carpeta principal del proyecto. También podés iniciar el servidor desde una terminal con:
 
    ```powershell
@@ -252,6 +254,24 @@ La descripción, pasos de prueba y capturas están en [`clase5/README.md`](clase
 ## TP 6 — Normalización y esquema MySQL
 
 La carpeta [`tp6/`](tp6/) contiene la explicación de normalización del Blog, el esquema DDL y consultas CRUD de demostración. El esquema crea una base separada llamada `deftones_blog_tp6` para no alterar la base local `deftones_blog` usada por la aplicación.
+
+## TP7 — CRUD con PDO
+
+El panel [`admin/`](admin/) integra las operaciones de lectura, alta, edición y baja de publicaciones con el diseño compartido del sitio. Trabaja sobre la tabla `posts` y sus relaciones de `deftones_blog_tp6`; el Blog existente y su base `deftones_blog` no se modifican. Las consultas usan PDO con sentencias preparadas, los formularios validan CSRF y los valores dinámicos se escapan con `htmlspecialchars()`. El panel solo acepta conexiones locales y es para la demostración académica; no lo publiques como panel administrativo de producción.
+
+Para habilitarlo:
+
+1. Importá primero `tp6/schema.sql` y después `tp6/consultas.sql` en phpMyAdmin, si todavía no lo hiciste.
+2. En el `.env` local, conservá las variables `DB_*` que ya usa el Blog y agregá `TP6_DB_NAME=deftones_blog_tp6`.
+3. El usuario MySQL de `.env` necesita permisos `SELECT`, `INSERT`, `UPDATE` y `DELETE` sobre `deftones_blog_tp6`. Si usás el usuario `deftones_app` y solo tiene acceso a `deftones_blog`, ejecutá en phpMyAdmin como administrador:
+
+   ```sql
+   GRANT SELECT, INSERT, UPDATE, DELETE ON deftones_blog_tp6.* TO 'deftones_app'@'localhost';
+   ```
+
+   Si ese usuario está definido con otro host o nombre, adaptá el destinatario del `GRANT`.
+4. Verificá que XAMPP tenga habilitadas las extensiones `mysqli` y `pdo_mysql`; después iniciá el proyecto con `Iniciar la página.bat`.
+5. Abrí `http://127.0.0.1:4173/admin/index.php`. Desde ahí podés crear, editar y eliminar publicaciones; el listado refleja los cambios guardados en MySQL.
 
 ## Comparativas visuales
 
