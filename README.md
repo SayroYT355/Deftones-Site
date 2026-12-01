@@ -11,9 +11,9 @@
 
 ## Resumen
 
-Este proyecto presenta un sitio web multipágina dedicado a Deftones. Reúne información biográfica, discográfica y visual, contenidos educativos sobre el sonido de la banda, videoclips locales y espacios de participación. Se construyó con HTML, CSS y JavaScript, y se incorporó un servidor local en PHP para servir el sitio, registrar cuentas y gestionar comentarios y publicaciones sin una base SQL.
+Este proyecto presenta un sitio web multipágina dedicado a Deftones. Reúne información biográfica, discográfica y visual, contenidos educativos sobre el sonido de la banda, videoclips locales y espacios de participación. Se construyó con HTML, CSS y JavaScript, y se incorporó un servidor PHP conectado a MySQL/MariaDB para registrar cuentas y gestionar comentarios y publicaciones.
 
-La versión documentada contiene **14 páginas**, una hoja de estilos común, recursos visuales y audiovisuales locales, navegación compartida y controles interactivos. El sistema de usuarios y publicaciones está pensado para funcionar en el entorno local del proyecto. Los comentarios y las publicaciones se pueden transferir entre computadoras al sincronizar los archivos de datos con Git.
+La versión documentada contiene **14 páginas**, una hoja de estilos común, recursos visuales y audiovisuales locales, navegación compartida y controles interactivos. El Blog utiliza la base configurada para el entorno local; el despliegue estático de Vercel aún no ejecuta el backend PHP.
 
 ## Objetivos
 
@@ -32,19 +32,23 @@ La versión documentada contiene **14 páginas**, una hoja de estilos común, re
 | `html/` | Las 14 páginas del sitio y su navegación interna. |
 | `includes/` | Plantillas PHP compartidas para el encabezado, el menú y el pie de página. |
 | `includes/security.php` | Configura la sesión, el token CSRF y las cabeceras de seguridad. |
-| `config/env.php` | Lee y valida las variables de configuración locales del archivo `.env`. |
+| `config/env.php` | Lee y valida la configuración local del archivo `.env`. |
+| `config/database.php` | Abre la conexión MySQL/MariaDB con `mysqli` y `utf8mb4`. |
 | `.env.example` | Plantilla versionada para crear el archivo `.env` local. |
 | `css/style.css` | Estilos compartidos, diseño adaptable, tipografías, animaciones y componentes. |
 | `js/site.js` | Navegación y comportamientos comunes del sitio. |
 | `js/blog.js` | Formularios de cuenta, comentarios y publicaciones comunitarias. |
 | `server.php` | Router PHP, servidor local, sesiones y API del blog. |
+| `Iniciar la página.bat` | Inicia el sitio usando PHP 8.1 o posterior de XAMPP con `mysqli`. |
+| `tools/check-database.php` | Comprueba por CLI la conexión y las tablas requeridas. |
+| `tools/import-json-to-mysql.php` | Importa una sola vez los usuarios, comentarios y publicaciones JSON a tablas vacías. |
 | `.htaccess` / `data/.htaccess` | Añaden cabeceras defensivas en Apache y bloquean el acceso web a los datos JSON. |
 | `images/` | Fotografías, portadas, iconos y fondo de Inicio. |
 | `videos/` | Archivos MP4 usados por la sección Videoclips. |
 | `audio/` | Archivo MP3 de Swerve City para el audio de fondo. |
-| `data/comments.json` | Comentarios públicos compartibles entre copias del proyecto. |
-| `data/posts.json` | Publicaciones públicas de la comunidad, compartibles entre copias. |
-| `data/local-store.json` | Cuentas locales; está excluido de Git. |
+| `data/comments.json` | Respaldo JSON anterior de comentarios para importar. |
+| `data/posts.json` | Respaldo JSON anterior de publicaciones para importar. |
+| `data/local-store.json` | Respaldo JSON anterior de cuentas; está excluido de Git. |
 | `Github subir y bajar/` | Scripts para actualizar el proyecto y subir cambios. |
 | `Iniciar la página.bat` | Inicia el servidor local de PHP y abre el sitio. |
 | `docs/capturas/` | Capturas comparativas de las 14 páginas. |
@@ -55,7 +59,7 @@ Yo convertí las páginas de `html/` a PHP y separé las partes repetidas en `in
 
 ### Configuración del entorno local
 
-Yo guardo el nombre del sitio, el correo de contacto y el entorno de ejecución en `.env`. El archivo está excluido de Git; para preparar otra copia, yo duplico `.env.example` con el nombre `.env` y completo los valores locales. `config/env.php` lee y valida esas variables, y la página de Contacto muestra el correo configurado. No guardo contraseñas ni credenciales en este archivo.
+El nombre del sitio, el correo, el entorno y las credenciales locales de MySQL se guardan en `.env`. El archivo está excluido de Git; para preparar otra copia, se duplica `.env.example` con el nombre `.env` y se completan los valores locales. `config/env.php` valida esas variables y la página de Contacto muestra el correo configurado. Las contraseñas de las cuentas del Blog nunca se guardan en texto plano: se almacenan como hashes.
 
 ## Historial de desarrollo
 
@@ -91,11 +95,11 @@ Academia desarrolla una guía para analizar el sonido de la banda. Incluye el di
 
 El artículo sobre White Pony se amplió con secciones sobre producción, dinámica e influencia. Se reemplazó la lista fija de comentarios por formularios conectados a la API local.
 
-El registro requiere nombre de usuario único y contraseña. La comparación de nombres normaliza espacios exteriores y mayúsculas, por lo que no se pueden registrar variantes duplicadas solo por cambiar el uso de mayúsculas. Las contraseñas se almacenan con hash y salt usando `scrypt`; la sesión se identifica con una cookie `HttpOnly` y `SameSite=Lax`.
+El registro requiere nombre de usuario único y contraseña. MySQL aplica una restricción de unicidad al nombre; las contraseñas nuevas se guardan usando `password_hash()`, y las cuentas heredadas con scrypt se pueden verificar y migrar al iniciar sesión. La sesión se identifica con una cookie `HttpOnly` y `SameSite=Lax`.
 
 Las personas pueden leer comentarios y publicaciones sin iniciar sesión. Para publicar un comentario o una entrada hace falta una cuenta activa. El autor se muestra como `@usuario` y cada publicación incluye fecha, título y texto. El contenido ingresado se presenta en el navegador como texto mediante `textContent`, no como HTML ejecutable.
 
-Las cuentas se guardan solo en `data/local-store.json` y no viajan con Git. Los comentarios y publicaciones están en `data/comments.json` y `data/posts.json`; al subir esos archivos al repositorio y descargar los cambios en otra computadora, el contenido público queda disponible allí también. Este mecanismo es una solución local provisoria, todavía sin SQL.
+Los archivos JSON existentes se conservan como origen de importación y copia de respaldo. La API del Blog usa MySQL/MariaDB para las cuentas, los comentarios y las publicaciones; las credenciales se leen del archivo local `.env`, que no se sube a Git.
 
 ### Acceso y sincronización
 
@@ -146,7 +150,7 @@ Las clases específicas (`.album-name.diamond`, `.video-card--around`, `.member-
 
 ### PHP: servidor y API local
 
-`server.php` reúne el router del servidor local y la API JSON. Usa sesiones PHP, `password_hash`/`password_verify`, Sodium para verificar y migrar en el primer acceso las cuentas scrypt heredadas de Node, y archivos JSON para guardar usuarios, comentarios y publicaciones. Las rutas existentes se mantienen:
+`server.php` reúne el router del servidor local y la API JSON. Usa sesiones PHP, `password_hash`/`password_verify`, consultas `mysqli` preparadas y la base MySQL/MariaDB configurada en `.env`. Las rutas existentes se mantienen:
 
 | Método | Ruta | Uso |
 |---|---|---|
@@ -157,35 +161,61 @@ Las clases específicas (`.album-name.diamond`, `.video-card--around`, `.member-
 | `GET` / `POST` | `/api/comments` | Lee comentarios públicamente o publica uno con sesión iniciada. |
 | `GET` / `POST` | `/api/posts` | Lee publicaciones públicamente o crea una entrada con sesión iniciada. |
 
-Las entradas de texto se validan por longitud. La interfaz inserta autores y contenidos mediante nodos de texto. Los archivos JSON hacen que esta primera versión sea fácil de revisar y reemplazar posteriormente por almacenamiento SQL. Los archivos de `data/` no se entregan como contenido estático: se consultan mediante la API, y las solicitudes con rango de bytes permiten adelantar los MP4.
+Las entradas de texto se validan por longitud. La interfaz inserta autores y contenidos mediante nodos de texto. Los archivos JSON anteriores permanecen en `data/` como respaldo; el importador los copia a MySQL sin eliminarlos. Los archivos de `data/` no se entregan como contenido estático: el Blog consulta la base mediante la API, y las solicitudes con rango de bytes permiten adelantar los MP4.
 
 ### Seguridad aplicada
 
 - Los endpoints que modifican datos requieren un token CSRF validado en el servidor; se entrega con la página del Blog y se envía en cada solicitud POST.
 - El servidor limita el tamaño de las solicitudes, acepta únicamente JSON, formularios URL-encoded o multipart y rechaza campos que no sean texto. También valida UTF-8, campos requeridos, longitudes y el formato permitido del nombre de usuario.
+- Las operaciones SQL usan consultas preparadas; los valores enviados por las personas no se concatenan en las sentencias.
 - Las sesiones usan modo estricto, regeneran su identificador al autenticar y configuran cookies `HttpOnly` y `SameSite=Lax`; el atributo `Secure` se activa cuando la conexión usa HTTPS.
-- Se comprueban los bloqueos y las escrituras de los archivos JSON. En caso de fallo, el API devuelve un error y lo registra en el log, en vez de informar un éxito ficticio.
+- Los datos nuevos del Blog se guardan en MySQL. Los JSON locales se usan únicamente para importar el contenido previo y conservar una copia; no son el almacenamiento de la API.
 - El sitio configura una política CSP y cabeceras contra MIME sniffing, framing no autorizado y filtración innecesaria del referer. Apache también bloquea el acceso directo a `.env` y a los archivos de `data/`.
-- No se conecta a una base SQL: las consultas SQL y la inyección SQL no aplican a esta implementación basada en archivos JSON. Esto no sustituye la validación de entradas ni la protección contra XSS.
+- La API usa MySQL con consultas preparadas para reducir el riesgo de inyección SQL. La validación de entradas y la protección de salida contra XSS siguen siendo necesarias.
 - Vercel publica una versión estática: sus cabeceras defensivas protegen los archivos servidos, pero no ejecuta el API PHP ni habilita registro, comentarios o publicaciones dinámicas. Esas funciones requieren un servidor PHP y almacenamiento configurado.
 
 ## Ejecución
 
-1. Instalá PHP 8.1 o posterior con la extensión Sodium habilitada. Sodium permite verificar las cuentas que se crearon con el sistema anterior y convertir sus hashes al formato de PHP tras iniciar sesión correctamente.
+1. Instalá XAMPP con PHP 8.1 o posterior y la extensión `mysqli` habilitada. Sodium solo hace falta para verificar cuentas heredadas que todavía tengan hashes scrypt de la versión Node anterior.
 2. Abrí **Iniciar la página.bat** desde la carpeta principal del proyecto. También podés iniciar el servidor desde una terminal con:
 
-   ```bash
-   php -S 127.0.0.1:4173 -t . server.php
+   ```powershell
+   & 'C:\xampp\php\php.exe' -S 127.0.0.1:4173 -t . server.php
    ```
 
 3. Visitá `http://localhost:4173/`.
 4. Dejá abierta la ventana del servidor mientras uses el sitio.
 
-Para que otra computadora vea los comentarios y publicaciones nuevos, subí `data/comments.json` y `data/posts.json` a GitHub con el script **SUBIR_CAMBIOS.bat** y descargá los cambios en la otra copia. Las cuentas y sesiones no se comparten entre equipos.
+El Blog ya no sincroniza contenido mediante Git. Cada copia local consulta la base de datos configurada en su `.env`; para compartir datos entre equipos se necesita que esas instalaciones apunten a una base común y accesible.
+
+### Preparar MySQL para el Blog
+
+La base local `deftones_blog` usa las tablas `users`, `posts` y `comments`. Para probar la conexión desde PHP, agregá estas variables al `.env` local, conservando las variables `APP_*` que ya existen:
+
+```dotenv
+DB_HOST=localhost
+DB_NAME=deftones_blog
+DB_USER=deftones_app
+DB_PASSWORD=la contraseña que configuraste en phpMyAdmin
+```
+
+`.env` está excluido de Git; no publiques la contraseña ni la copies a `.env.example`. Con Apache y MySQL iniciados en XAMPP, ejecutá desde la carpeta del proyecto:
+
+```powershell
+& 'C:\xampp\php\php.exe' 'tools\check-database.php'
+```
+
+Para copiar los datos JSON existentes, primero hacé una exportación de la base `deftones_blog` desde phpMyAdmin como respaldo. Después ejecutá una sola vez:
+
+```powershell
+& 'C:\xampp\php\php.exe' 'tools\import-json-to-mysql.php'
+```
+
+El importador solo acepta tablas destino vacías y usa una transacción; si algo falla, revierte la operación. Asigna nuevos identificadores compatibles con MySQL, conserva las relaciones usuario-publicación-comentario y no borra los JSON. Tras importar, iniciá sesión nuevamente para que PHP vincule la sesión al identificador nuevo. No vuelvas a ejecutar el importador después de que el Blog empiece a guardar datos en MySQL.
 
 ## Alcance y limitaciones
 
-Esta entrega es un prototipo local de una página fan. No incluye SQL, servicio de correo, moderación de contenido, recuperación de contraseñas, comercio electrónico real ni publicación pública de la API. El contacto y el calendario son secciones informativas estáticas. Para poner las cuentas y publicaciones en Internet harían falta una base de datos central, controles adicionales de seguridad, moderación y alojamiento de servidor.
+Esta entrega es un prototipo local de una página fan. No incluye servicio de correo, moderación de contenido, recuperación de contraseñas, comercio electrónico real ni publicación del backend PHP en un servicio público. El contacto y el calendario son secciones informativas estáticas. Para habilitar el Blog en Internet hace falta alojar el backend PHP, configurar una base de datos central y conectar el frontend de Vercel.
 
 ## Correcciones de acceso y blog personal
 
@@ -197,8 +227,8 @@ En esta edición se reforzó el inicio de sesión y se hizo más visible el espa
 - La comprobación de sesión se ejecuta separada de la carga de comentarios y publicaciones. Si falla la carga de contenido, el estado de acceso no queda trabado como si la persona hubiera cerrado sesión.
 - `Tu blog personal` queda visible al comienzo de la página. Después de iniciar sesión, aparece el formulario para publicar y la lista `Mis entradas`; las publicaciones también se muestran en `Blogs de la comunidad`.
 - Se corrigió la ruta de Swerve City: las páginas se sirven desde `html/`, mientras el MP3 está en la carpeta raíz `audio/`; el reproductor ahora resuelve la ruta relativa correctamente y mantiene el volumen al 30 %.
-- Se migró el backend de Node.js a PHP. La migración conserva los JSON de comentarios y publicaciones; los hashes scrypt de cuentas anteriores se verifican con Sodium y se actualizan a `password_hash` en el primer inicio correcto.
-- El iniciador comprueba si el puerto `4173` ya está ocupado y avisa que se cierre el servidor anterior antes de volver a abrir el sitio.
+- Se migró el backend de Node.js a PHP. Los datos JSON previos se conservan como archivos de respaldo y el importador los lleva a MySQL; los hashes scrypt heredados se verifican con Sodium y se actualizan a `password_hash` al iniciar sesión.
+- El iniciador usa el PHP de XAMPP, comprueba la versión y `mysqli`, y avisa si el puerto `4173` ya está ocupado antes de abrir el sitio.
 
 Este apartado registra las correcciones funcionales de la edición actual y no requiere capturas adicionales.
 
@@ -328,7 +358,7 @@ Abrí cada fila para ver las capturas emparejadas. Los archivos están en `docs/
 - Diseño compartido: [`css/style.css`](css/style.css)
 - Interacciones generales: [`js/site.js`](js/site.js)
 - Cuenta, comentarios y publicaciones: [`js/blog.js`](js/blog.js), [`server.php`](server.php)
-- Datos compartibles de la comunidad: [`data/comments.json`](data/comments.json), [`data/posts.json`](data/posts.json)
+- Respaldos JSON previos del Blog: [`data/comments.json`](data/comments.json), [`data/posts.json`](data/posts.json), [`data/local-store.json`](data/local-store.json)
 - Capturas comparativas: [`docs/capturas/`](docs/capturas/)
 
 ---

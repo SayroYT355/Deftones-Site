@@ -2,11 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/security.php';
+require_once __DIR__ . '/config/database.php';
 
-const DATA_DIR = __DIR__ . DIRECTORY_SEPARATOR . 'data';
-const USERS_FILE = DATA_DIR . DIRECTORY_SEPARATOR . 'local-store.json';
-const COMMENTS_FILE = DATA_DIR . DIRECTORY_SEPARATOR . 'comments.json';
-const POSTS_FILE = DATA_DIR . DIRECTORY_SEPARATOR . 'posts.json';
 const BODY_LIMIT = 81920;
 
 function respond(int $status, array $payload): never {
@@ -41,63 +38,6 @@ function finishAuth(int $status, array $user): never {
     }
     respond($status, ['user' => safeUser($user), 'csrfToken' => currentCsrfToken()]);
 }
-function readRows(string $file, string $key): array {
-    if (!is_file($file)) return [];
-    $h = fopen($file, 'rb');
-    if (!$h) throw new RuntimeException('No se pudo leer un archivo de datos.');
-    if (!flock($h, LOCK_SH)) {
-        fclose($h);
-        throw new RuntimeException('No se pudo bloquear un archivo de datos para lectura.');
-    }
-    try {
-        $raw = stream_get_contents($h);
-    } finally {
-        flock($h, LOCK_UN);
-        fclose($h);
-    }
-    if ($raw === false) throw new RuntimeException('No se pudo leer un archivo de datos.');
-    $json = json_decode($raw ?: '{}', true);
-    if (!is_array($json) || json_last_error() !== JSON_ERROR_NONE) throw new RuntimeException('Un archivo de datos contiene JSON inválido.');
-    return is_array($json[$key] ?? null) ? $json[$key] : [];
-}
-function writeRows(string $file, string $key, array $rows): void {
-    if (!is_dir(DATA_DIR) && !mkdir(DATA_DIR, 0700, true) && !is_dir(DATA_DIR)) {
-        throw new RuntimeException('No se pudo crear la carpeta de datos.');
-    }
-    $h = fopen($file, 'c+b');
-    if (!$h) throw new RuntimeException('No se pudo abrir un archivo para guardar datos.');
-    if (!flock($h, LOCK_EX)) {
-        fclose($h);
-        throw new RuntimeException('No se pudo bloquear un archivo de datos para escritura.');
-    }
-    try {
-        $json = json_encode(
-            [$key => array_values($rows)],
-            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
-        ) . PHP_EOL;
-        if (!rewind($h) || !ftruncate($h, 0)) throw new RuntimeException('No se pudo preparar un archivo de datos.');
-        $offset = 0;
-        $length = strlen($json);
-        while ($offset < $length) {
-            $written = fwrite($h, substr($json, $offset));
-            if ($written === false || $written === 0) throw new RuntimeException('No se pudieron guardar todos los datos.');
-            $offset += $written;
-        }
-        if (!fflush($h)) throw new RuntimeException('No se pudieron confirmar los datos guardados.');
-    } catch (JsonException $e) {
-        throw new RuntimeException('No se pudieron codificar los datos.', 0, $e);
-    } finally {
-        flock($h, LOCK_UN);
-        fclose($h);
-    }
-}
-function usernameKey(string $name): string {
-    if (class_exists('Normalizer')) {
-        $n = Normalizer::normalize($name, Normalizer::FORM_KC);
-        if (is_string($n)) $name = $n;
-    }
-    return function_exists('mb_strtolower') ? mb_strtolower(trim($name), 'UTF-8') : strtolower(trim($name));
-}
 function lengthOf(string $value): int { return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value); }
 function stringField(array $input, string $key): string {
     $value = $input[$key] ?? '';
@@ -107,13 +47,16 @@ function stringField(array $input, string $key): string {
 function validUtf8(string $value): bool {
     return preg_match('//u', $value) === 1;
 }
-function getUser(array $users): ?array {
+function getUser(mysqli $database): ?array {
     $id = $_SESSION['user_id'] ?? '';
     if (!is_string($id)) return null;
-    foreach ($users as $u) {
-        if (is_array($u) && is_string($u['id'] ?? null) && hash_equals($u['id'], $id)) return $u;
-    }
-    return null;
+    $statement = $database->prepare('SELECT id, username FROM users WHERE id = ? LIMIT 1');
+    $statement->bind_param('s', $id);
+    $statement->execute();
+    $statement->bind_result($userId, $username);
+    $found = $statement->fetch();
+    $statement->close();
+    return $found ? ['id' => $userId, 'username' => $username] : null;
 }
 function safeUser(?array $user): ?array {
     if (!$user || !is_string($user['id'] ?? null) || !is_string($user['username'] ?? null)) return null;
@@ -122,8 +65,19 @@ function safeUser(?array $user): ?array {
 function verifyStoredPassword(array $user, string $password): ?bool {
     $stored = $user['passwordHash'] ?? '';
     if (!is_string($stored)) return false;
+    if (preg_match('/^legacy-scrypt:([a-f0-9]{32}):([a-f0-9]{128})$/i', $stored, $legacy)) {
+        if (!function_exists('sodium_crypto_pwhash_scryptsalsa208sha256')) return null;
+        $derived = sodium_crypto_pwhash_scryptsalsa208sha256(
+            64,
+            $password,
+            $legacy[1],
+            SODIUM_CRYPTO_PWHASH_SCRYPTSALSA208SHA256_OPSLIMIT_INTERACTIVE,
+            SODIUM_CRYPTO_PWHASH_SCRYPTSALSA208SHA256_MEMLIMIT_INTERACTIVE
+        );
+        return hash_equals(hex2bin($legacy[2]), $derived);
+    }
     if (str_starts_with($stored, '$')) return password_verify($password, $stored);
-    // Accounts from the Node version stored a 64-byte scrypt key and a 32-character salt string.
+    // Accounts from the Node version may still have the original hash and salt in JSON backups.
     $salt = $user['salt'] ?? '';
     if (preg_match('/^[a-f0-9]{128}$/i', $stored) && is_string($salt) && strlen($salt) === 32) {
         if (!function_exists('sodium_crypto_pwhash_scryptsalsa208sha256')) return null;
@@ -138,12 +92,101 @@ function verifyStoredPassword(array $user, string $password): ?bool {
     }
     return false;
 }
+function findUserByUsername(mysqli $database, string $username): ?array {
+    $statement = $database->prepare('SELECT id, username, password_hash FROM users WHERE username = ? LIMIT 1');
+    $statement->bind_param('s', $username);
+    $statement->execute();
+    $statement->bind_result($id, $storedUsername, $passwordHash);
+    $found = $statement->fetch();
+    $statement->close();
+    if (!$found) return null;
+    return [
+        'id' => $id,
+        'username' => $storedUsername,
+        'passwordHash' => $passwordHash,
+    ];
+}
+function insertUser(mysqli $database, string $id, string $username, string $passwordHash): void {
+    $createdAt = gmdate('Y-m-d H:i:s');
+    $statement = $database->prepare('INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)');
+    $statement->bind_param('ssss', $id, $username, $passwordHash, $createdAt);
+    $statement->execute();
+    $statement->close();
+}
+function updateUserPasswordHash(mysqli $database, string $id, string $passwordHash): void {
+    $statement = $database->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+    $statement->bind_param('ss', $passwordHash, $id);
+    $statement->execute();
+    $statement->close();
+}
+function dateForApi(string $date): string {
+    $timestamp = strtotime($date . ' UTC');
+    if ($timestamp === false) throw new RuntimeException('MySQL devolvió una fecha inválida.');
+    return gmdate('c', $timestamp);
+}
+function readComments(mysqli $database): array {
+    $result = $database->query(
+        'SELECT c.id, c.user_id, u.username, c.content, c.created_at
+         FROM comments c
+         INNER JOIN users u ON u.id = c.user_id
+         ORDER BY c.created_at DESC, c.id DESC'
+    );
+    $comments = [];
+    while ($row = $result->fetch_assoc()) {
+        $comments[] = [
+            'id' => $row['id'],
+            'userId' => $row['user_id'],
+            'username' => $row['username'],
+            'text' => $row['content'],
+            'createdAt' => dateForApi($row['created_at']),
+        ];
+    }
+    $result->free();
+    return $comments;
+}
+function insertComment(mysqli $database, string $id, string $userId, string $username, string $text): array {
+    $createdAt = gmdate('Y-m-d H:i:s');
+    $statement = $database->prepare('INSERT INTO comments (id, user_id, content, created_at) VALUES (?, ?, ?, ?)');
+    $statement->bind_param('ssss', $id, $userId, $text, $createdAt);
+    $statement->execute();
+    $statement->close();
+    return ['id' => $id, 'userId' => $userId, 'username' => $username, 'text' => $text, 'createdAt' => gmdate('c')];
+}
+function readPosts(mysqli $database): array {
+    $result = $database->query(
+        'SELECT p.id, p.user_id, u.username, p.title, p.content, p.created_at
+         FROM posts p
+         INNER JOIN users u ON u.id = p.user_id
+         ORDER BY p.created_at DESC, p.id DESC'
+    );
+    $posts = [];
+    while ($row = $result->fetch_assoc()) {
+        $posts[] = [
+            'id' => $row['id'],
+            'userId' => $row['user_id'],
+            'username' => $row['username'],
+            'title' => $row['title'],
+            'text' => $row['content'],
+            'createdAt' => dateForApi($row['created_at']),
+        ];
+    }
+    $result->free();
+    return $posts;
+}
+function insertPost(mysqli $database, string $id, string $userId, string $username, string $title, string $text): array {
+    $createdAt = gmdate('Y-m-d H:i:s');
+    $statement = $database->prepare('INSERT INTO posts (id, user_id, title, content, created_at) VALUES (?, ?, ?, ?, ?)');
+    $statement->bind_param('sssss', $id, $userId, $title, $text, $createdAt);
+    $statement->execute();
+    $statement->close();
+    return ['id' => $id, 'userId' => $userId, 'username' => $username, 'title' => $title, 'text' => $text, 'createdAt' => gmdate('c')];
+}
 
 function api(string $path): void {
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     if (!in_array($method, ['GET','POST'], true)) { header('Allow: GET, POST'); respond(405,['error'=>'Método no permitido.']); }
     startDeftonesSession();
-    $users = readRows(USERS_FILE, 'users');
+    $database = databaseConnection();
     $input = [];
     if ($method === 'POST' && in_array($path, ['/api/register', '/api/login', '/api/logout', '/api/comments', '/api/posts'], true)) {
         $input = body();
@@ -151,7 +194,7 @@ function api(string $path): void {
     }
 
     if ($path === '/api/session' && $method === 'GET') {
-        respond(200, ['user' => safeUser(getUser($users)), 'csrfToken' => currentCsrfToken()]);
+        respond(200, ['user' => getUser($database), 'csrfToken' => currentCsrfToken()]);
     }
 
     if ($path === '/api/register' && $method === 'POST') {
@@ -159,40 +202,25 @@ function api(string $path): void {
         if (!validUtf8($name) || !preg_match('/^[\p{L}\p{N}_.-]{3,24}$/u',$name)) respond(400,['error'=>'El usuario debe tener entre 3 y 24 caracteres (letras, números, punto, guion o guion bajo).']);
         if (!validUtf8($pass)) respond(400,['error'=>'La contraseña tiene un formato no válido.']);
         if (lengthOf($pass)<8 || lengthOf($pass)>128) respond(400,['error'=>'La contraseña debe tener entre 8 y 128 caracteres.']);
-        foreach ($users as $u) {
-            if (is_array($u) && is_string($u['username'] ?? null) && usernameKey($u['username']) === usernameKey($name)) {
-                respond(409,['error'=>'Ese nombre de usuario ya está registrado.']);
-            }
+        $user = ['id' => bin2hex(random_bytes(16)), 'username' => $name];
+        try {
+            insertUser($database, $user['id'], $name, password_hash($pass, PASSWORD_DEFAULT));
+        } catch (mysqli_sql_exception $error) {
+            if ($error->getCode() === 1062) respond(409, ['error' => 'Ese nombre de usuario ya está registrado.']);
+            throw $error;
         }
-        $user=['id'=>bin2hex(random_bytes(16)),'username'=>$name,'passwordHash'=>password_hash($pass,PASSWORD_DEFAULT),'createdAt'=>gmdate('c')];
-        $users[]=$user; writeRows(USERS_FILE,'users',$users); session_regenerate_id(true); $_SESSION['user_id']=$user['id'];
+        session_regenerate_id(true); $_SESSION['user_id']=$user['id'];
         rotateCsrfToken();
         finishAuth(201,$user);
     }
     if ($path === '/api/login' && $method === 'POST') {
         $name = trim(stringField($input, 'username')); $pass = stringField($input, 'password'); $user = null;
         if (!validUtf8($name) || !validUtf8($pass)) respond(400,['error'=>'El usuario o la contraseña tienen un formato no válido.']);
-        foreach($users as $u) {
-            if (is_array($u) && is_string($u['username'] ?? null) && usernameKey($u['username']) === usernameKey($name)) {
-                $user = $u;
-                break;
-            }
-        }
+        $user = findUserByUsername($database, $name);
         $verified = $user ? verifyStoredPassword($user, $pass) : false;
         if ($verified === null) respond(503,['error'=>'Para validar cuentas anteriores activá la extensión sodium de PHP.']);
         if (!$user || !$verified) respond(401,['error'=>'Usuario o contraseña incorrectos.']);
-        if (!str_starts_with($user['passwordHash'], '$')) {
-            foreach ($users as &$savedUser) {
-                if (($savedUser['id'] ?? null) === $user['id']) {
-                    $savedUser['passwordHash'] = password_hash($pass, PASSWORD_DEFAULT);
-                    unset($savedUser['salt']);
-                    $user = $savedUser;
-                    break;
-                }
-            }
-            unset($savedUser);
-            writeRows(USERS_FILE, 'users', $users);
-        }
+        if (!str_starts_with($user['passwordHash'], '$')) updateUserPasswordHash($database, $user['id'], password_hash($pass, PASSWORD_DEFAULT));
         session_regenerate_id(true); $_SESSION['user_id']=$user['id']; rotateCsrfToken(); finishAuth(200,$user);
     }
     if ($path === '/api/logout' && $method === 'POST') {
@@ -201,23 +229,25 @@ function api(string $path): void {
         session_destroy(); respond(200,['ok'=>true]);
     }
     if ($path === '/api/comments' && $method === 'GET') {
-        $rows=readRows(COMMENTS_FILE,'comments'); usort($rows,static fn($a,$b)=>strcmp((string)($b['createdAt']??''),(string)($a['createdAt']??''))); respond(200,['comments'=>$rows]);
+        respond(200, ['comments' => readComments($database)]);
     }
     if ($path === '/api/comments' && $method === 'POST') {
-        $user=getUser($users); if(!$user) respond(401,['error'=>'Iniciá sesión para publicar un comentario.']);
+        $user = getUser($database); if (!$user) respond(401,['error'=>'Iniciá sesión para publicar un comentario.']);
         $text = trim(stringField($input, 'text'));
         if (!validUtf8($text) || lengthOf($text)<2 || lengthOf($text)>1000) respond(400,['error'=>'El comentario debe tener entre 2 y 1000 caracteres.']);
-        $rows=readRows(COMMENTS_FILE,'comments'); $item=['id'=>bin2hex(random_bytes(16)),'userId'=>$user['id'],'username'=>$user['username'],'text'=>$text,'createdAt'=>gmdate('c')]; $rows[]=$item; writeRows(COMMENTS_FILE,'comments',$rows); respond(201,['comment'=>$item]);
+        $item = insertComment($database, bin2hex(random_bytes(16)), $user['id'], $user['username'], $text);
+        respond(201, ['comment' => $item]);
     }
     if ($path === '/api/posts' && $method === 'GET') {
-        $rows=readRows(POSTS_FILE,'posts'); usort($rows,static fn($a,$b)=>strcmp((string)($b['createdAt']??''),(string)($a['createdAt']??''))); respond(200,['posts'=>$rows]);
+        respond(200, ['posts' => readPosts($database)]);
     }
     if ($path === '/api/posts' && $method === 'POST') {
-        $user=getUser($users); if(!$user) respond(401,['error'=>'Iniciá sesión para publicar tu blog.']);
+        $user = getUser($database); if (!$user) respond(401,['error'=>'Iniciá sesión para publicar tu blog.']);
         $title = trim(stringField($input, 'title')); $text = trim(stringField($input, 'text'));
         if (!validUtf8($title) || lengthOf($title)<4 || lengthOf($title)>120) respond(400,['error'=>'El título debe tener entre 4 y 120 caracteres.']);
         if (!validUtf8($text) || lengthOf($text)<20 || lengthOf($text)>10000) respond(400,['error'=>'La publicación debe tener entre 20 y 10.000 caracteres.']);
-        $rows=readRows(POSTS_FILE,'posts'); $item=['id'=>bin2hex(random_bytes(16)),'userId'=>$user['id'],'username'=>$user['username'],'title'=>$title,'text'=>$text,'createdAt'=>gmdate('c')]; $rows[]=$item; writeRows(POSTS_FILE,'posts',$rows); respond(201,['post'=>$item]);
+        $item = insertPost($database, bin2hex(random_bytes(16)), $user['id'], $user['username'], $title, $text);
+        respond(201, ['post' => $item]);
     }
     respond(404,['error'=>'Ruta de API inexistente.']);
 }

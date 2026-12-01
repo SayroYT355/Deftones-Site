@@ -7,6 +7,7 @@ if (!is_file($envPath)) {
 }
 
 $requiredKeys = ['APP_NAME', 'APP_EMAIL', 'APP_ENV'];
+$allowedKeys = [...$requiredKeys, 'DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
 $settings = [];
 $lines = file($envPath, FILE_IGNORE_NEW_LINES);
 if ($lines === false) {
@@ -26,7 +27,7 @@ foreach ($lines as $index => $line) {
 
     $key = trim(substr($line, 0, $separator));
     $value = trim(substr($line, $separator + 1));
-    if (!in_array($key, $requiredKeys, true) || $value === '' || array_key_exists($key, $settings)) {
+    if (!in_array($key, $allowedKeys, true) || $value === '' || array_key_exists($key, $settings)) {
         throw new RuntimeException('Clave desconocida, vacía o repetida en .env, línea ' . ($index + 1) . '.');
     }
 
@@ -53,6 +54,15 @@ if (filter_var($settings['APP_EMAIL'], FILTER_VALIDATE_EMAIL) === false) {
 }
 if (!in_array($settings['APP_ENV'], ['local', 'production'], true)) {
     throw new RuntimeException('APP_ENV debe ser local o production.');
+}
+
+$databaseKeys = ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'];
+$configuredDatabaseKeys = array_intersect($databaseKeys, array_keys($settings));
+if ($configuredDatabaseKeys && count($configuredDatabaseKeys) !== count($databaseKeys)) {
+    throw new RuntimeException('Para configurar MySQL, completá todas las variables DB_HOST, DB_NAME, DB_USER y DB_PASSWORD en .env.');
+}
+if (isset($settings['DB_NAME']) && !preg_match('/^[a-zA-Z0-9_]+$/', $settings['DB_NAME'])) {
+    throw new RuntimeException('DB_NAME solo puede contener letras, números y guion bajo.');
 }
 
 return $settings;
